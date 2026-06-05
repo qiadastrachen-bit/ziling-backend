@@ -1,0 +1,9 @@
+node_modules/
+data/
+*.db
+.env
+dist/
+coverage/
+nul
+*.log
+ppt-素材/

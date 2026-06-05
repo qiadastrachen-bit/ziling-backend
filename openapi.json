@@ -1,0 +1,635 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ZiLing 字灵 API 文档",
+    "description": "字灵（ZiLing）后端接口文档，包含主App接口和宠物端接口。\n\n## 认证方式\n大部分接口需要在请求头携带 JWT Token：\n```\nAuthorization: Bearer <your_token>\n```\n\n## 基础路径\n- 主App接口：`/api/*`\n- 宠物端接口：`/ziling/api/*`\n\n## 标准响应格式\n```json\n{ \"success\": true, \"data\": { ... } }\n{ \"success\": false, \"error\": \"错误信息\" }\n```",
+    "version": "1.0.0",
+    "contact": {
+      "name": "后端团队",
+      "email": "contact@example.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "本地开发环境"
+    },
+    {
+      "url": "https://your-domain.com",
+      "description": "生产环境（待填写）"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "JWT Token 认证（在 Authorization 头中传递）"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "error": { "type": "string", "example": "错误信息" }
+        }
+      },
+      "Success": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "data": { "type": "object", "description": "业务数据" }
+        }
+      }
+    }
+  },
+  "security": [
+    { "bearerAuth": [] }
+  ],
+  "tags": [
+    { "name": "认证", "description": "用户注册、登录、Token刷新" },
+    { "name": "任务", "description": "任务CRUD、打卡、统计" },
+    { "name": "积分", "description": "积分查询、历史记录" },
+    { "name": "宠物", "description": "宠物信息查询、互动" },
+    { "name": "组队", "description": "队伍创建、加入、进度同步" },
+    { "name": "AI对话", "description": "AI对话（SSE流式）" },
+    { "name": "宠物端-健康检查", "description": "宠物端专用接口：健康检查" },
+    { "name": "宠物端-日程反馈", "description": "宠物端专用接口：日程反馈" },
+    { "name": "宠物端-对话", "description": "宠物端专用接口：三阶段对话（核心）" },
+    { "name": "宠物端-组词判定", "description": "宠物端专用接口：组词判定（游戏态）" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["认证"],
+        "summary": "健康检查",
+        "description": "检查后端服务是否正常运行",
+        "responses": {
+          "200": {
+            "description": "服务正常",
+            "content": {
+              "application/json": {
+                "example": { "status": "ok", "timestamp": "2026-06-04T00:49:00.000Z" }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "/api/auth/register": {
+      "post": {
+        "tags": ["认证"],
+        "summary": "用户注册",
+        "description": "注册新用户账号",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username", "password"],
+                "properties": {
+                  "username": { "type": "string", "example": "testuser" },
+                  "password": { "type": "string", "example": "123456" },
+                  "email": { "type": "string", "format": "email", "example": "user@example.com" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "注册成功",
+            "content": {
+              "application/json": {
+                "example": { "success": true, "data": { "token": "eyJ...", "user": { "id": 1, "username": "testuser" } } }
+              }
+            }
+          },
+          "400": { "description": "参数错误", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+
+    "/api/auth/login": {
+      "post": {
+        "tags": ["认证"],
+        "summary": "用户登录",
+        "description": "使用用户名和密码登录，返回 JWT Token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["username", "password"],
+                "properties": {
+                  "username": { "type": "string", "example": "testuser" },
+                  "password": { "type": "string", "example": "123456" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "content": {
+              "application/json": {
+                "example": { "success": true, "data": { "token": "eyJ...", "user": { "id": 1, "username": "testuser", "points": 100 } } }
+              }
+            }
+          },
+          "401": { "description": "用户名或密码错误" }
+        }
+      }
+    },
+
+    "/api/tasks": {
+      "get": {
+        "tags": ["任务"],
+        "summary": "获取任务列表",
+        "description": "获取当前用户的任务列表，支持按日期筛选",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "date", "in": "query", "description": "筛选日期（YYYY-MM-DD）", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "description": "筛选状态", "schema": { "type": "string", "enum": ["active", "completed", "archived"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "example": { "success": true, "data": [{ "id": 1, "title": "学习Python", "status": "active", "checkedToday": false }] }
+              }
+            }
+          },
+          "401": { "description": "未授权" }
+        }
+      },
+      "post": {
+        "tags": ["任务"],
+        "summary": "创建新任务",
+        "description": "创建一个新的任务",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["title"],
+                "properties": {
+                  "title": { "type": "string", "example": "学习Python" },
+                  "description": { "type": "string", "example": "每天学习1小时" },
+                  "dueDate": { "type": "string", "format": "date", "example": "2026-06-10" },
+                  "priority": { "type": "string", "enum": ["low", "medium", "high"], "example": "medium" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "创建成功" },
+          "400": { "description": "参数错误" }
+        }
+      }
+    },
+
+    "/api/tasks/{id}/check": {
+      "post": {
+        "tags": ["任务"],
+        "summary": "打卡任务",
+        "description": "标记任务为已完成（今日打卡），返回积分变动和宠物经验",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "description": "任务ID", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "打卡成功",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "pointsEarned": 10,
+                    "totalPoints": 110,
+                    "petExpEarned": 5,
+                    "petLevelUp": false
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "今日已打卡" },
+          "404": { "description": "任务不存在" }
+        }
+      }
+    },
+
+    "/api/tasks/{id}": {
+      "put": {
+        "tags": ["任务"],
+        "summary": "更新任务",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string" },
+                  "description": { "type": "string" },
+                  "dueDate": { "type": "string", "format": "date" },
+                  "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+                  "status": { "type": "string", "enum": ["active", "completed", "archived"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "更新成功" } }
+      },
+      "delete": {
+        "tags": ["任务"],
+        "summary": "删除任务",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "删除成功" } }
+      }
+    },
+
+    "/api/points": {
+      "get": {
+        "tags": ["积分"],
+        "summary": "获取积分信息",
+        "description": "获取当前用户的积分余额和历史记录",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "balance": 110,
+                    "history": [
+                      { "id": 1, "amount": 10, "type": "earn", "reason": "任务打卡", "createdAt": "2026-06-04T08:00:00.000Z" }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "/api/pets": {
+      "get": {
+        "tags": ["宠物"],
+        "summary": "获取宠物信息",
+        "description": "获取当前用户的宠物状态（名称、等级、经验值、形态）",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "name": "字灵",
+                    "stage": "child",
+                    "level": 3,
+                    "exp": 45,
+                    "expToNextLevel": 100
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["宠物"],
+        "summary": "更新宠物信息",
+        "description": "修改宠物名称等属性",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "example": "小灵" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "更新成功" } }
+      }
+    },
+
+    "/api/pets/interact": {
+      "post": {
+        "tags": ["宠物"],
+        "summary": "与宠物互动",
+        "description": "和宠物互动，增加亲密度，可能获得积分",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": { "type": "string", "enum": ["pet", "feed", "play"], "example": "pet" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "互动成功" } }
+      }
+    },
+
+    "/api/teams": {
+      "get": {
+        "tags": ["组队"],
+        "summary": "获取队伍列表",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "成功" } }
+      },
+      "post": {
+        "tags": ["组队"],
+        "summary": "创建队伍",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "example": "学习小组" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "创建成功" } }
+      }
+    },
+
+    "/api/ai/chat": {
+      "post": {
+        "tags": ["AI对话"],
+        "summary": "AI对话（SSE流式）",
+        "description": "与AI对话，返回 SSE 流式响应（逐token输出）。\n\n**响应格式：** `text/event-stream`\n\n**请求示例：**\n```json\n{ \"message\": \"你好\", \"history\": [{ \"role\": \"user\", \"content\": \"上次聊了什么\" }] }\n```",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["message"],
+                "properties": {
+                  "message": { "type": "string", "example": "你好" },
+                  "history": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": { "type": "string", "enum": ["user", "assistant"] },
+                        "content": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SSE 流式响应",
+            "content": {
+              "text/event-stream": {
+                "schema": { "type": "string", "example": "data: {\"text\": \"你\"}...\ndata: [DONE]\n\n" }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "/ziling/api/ping": {
+      "get": {
+        "tags": ["宠物端-健康检查"],
+        "summary": "健康检查",
+        "description": "宠物端调用此接口检查后端是否在线。无需认证。",
+        "responses": {
+          "200": {
+            "description": "后端正常",
+            "content": {
+              "application/json": {
+                "example": { "status": "ok" }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "/ziling/api/schedule": {
+      "post": {
+        "tags": ["宠物端-日程反馈"],
+        "summary": "日程反馈（互动态）",
+        "description": "宠物端上传用户今日日程完成情况，后端调用 LLM 生成陪伴语 + 颜文字返回。\n\n**前置条件：** 主App前端需在打开宠物页时，从 `/api/tasks` 获取日程数据，通过 `window.ZILING_CONFIG.schedule` 注入。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "completed": {
+                    "type": "array",
+                    "description": "已完成任务列表",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": { "type": "string", "example": "学习Python" },
+                        "time": { "type": "string", "example": "08:00" }
+                      }
+                    }
+                  },
+                  "pending": {
+                    "type": "array",
+                    "description": "待办任务列表",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": { "type": "string", "example": "背单词" },
+                        "deadline": { "type": "string", "example": "2026-06-05" }
+                      }
+                    }
+                  },
+                  "delayed": {
+                    "type": "array",
+                    "description": "延期任务列表",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": { "type": "string", "example": "跑步" },
+                        "reason": { "type": "string", "example": "下雨了" }
+                      }
+                    }
+                  },
+                  "persona": { "type": "string", "description": "AI性格设定（可选）", "example": "温柔贴心" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "message": "今天完成了3件事，真厉害！",
+                    "emoji": "^_^"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
+    "/ziling/api/chat": {
+      "post": {
+        "tags": ["宠物端-对话"],
+        "summary": "三阶段对话（核心接口）",
+        "description": "宠物端核心接口。发送消息，返回三阶段响应：\n1. `quickReply`：简洁回复（≤20字）\n2. `megachar`：巨字展示（1~4个汉字）\n3. `stream`：分段展示内容（3~5段）\n\n**注意：** 此接口返回 JSON，不是 SSE 流（与 `/api/ai/chat` 不同）。",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["message"],
+                "properties": {
+                  "message": { "type": "string", "description": "用户发送的消息", "example": "今天好累" },
+                  "history": {
+                    "type": "array",
+                    "description": "对话历史（可选）",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": { "type": "string", "enum": ["user", "assistant"] },
+                        "content": { "type": "string" }
+                      }
+                    }
+                  },
+                  "persona": { "type": "string", "description": "AI性格设定（可选）", "example": "温柔贴心" },
+                  "schedule": {
+                    "type": "object",
+                    "description": "日程摘要（可选，由主App注入）",
+                    "properties": {
+                      "completed": { "type": "array", "items": { "type": "object" } },
+                      "pending": { "type": "array", "items": { "type": "object" } },
+                      "delayed": { "type": "array", "items": { "type": "object" } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "quickReply": "辛苦了～",
+                    "megachar": {
+                      "chars": ["休", "息"],
+                      "direction": "vertical",
+                      "rotateInterval": 0,
+                      "duration": 3000
+                    },
+                    "stream": [
+                      { "text": "今天一定很辛苦吧", "emoji": "^_^" },
+                      { "text": "我已经准备好了热茶", "emoji": "(^_^)/" },
+                      { "text": "坐下休息一会吧", "emoji": "-_-" }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "消息不能为空" }
+        }
+      }
+    },
+
+    "/ziling/api/validate": {
+      "post": {
+        "tags": ["宠物端-组词判定"],
+        "summary": "组词判定（游戏态）",
+        "description": "宠物端「组词游戏」接口。传入两个字，判定是否能组成常见中文词。\n\n**判定逻辑：**\n1. 先查本地词库（0延迟）\n2. 本地无结果时调用 LLM 判定（约1~2s）\n\n**注意：** 此接口为可选增强，前端有本地兜底逻辑。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["char1", "char2"],
+                "properties": {
+                  "char1": { "type": "string", "description": "第一个字", "example": "开" },
+                  "char2": { "type": "string", "description": "第二个字", "example": "心" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "example": {
+                  "success": true,
+                  "data": {
+                    "valid": true,
+                    "word": "开心"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
