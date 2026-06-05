@@ -12,8 +12,7 @@ RUN npm install --omit=dev
 
 # 复制源代码
 COPY src/ ./src/
-COPY data/ ./data/ # SQLite 数据库文件目录
-COPY seed_demo.js ./
+RUN mkdir -p /app/data # SQLite 数据库文件目录（空目录占位）
 
 # 暴露端口
 EXPOSE 3000
