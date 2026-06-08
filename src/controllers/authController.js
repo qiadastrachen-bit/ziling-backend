@@ -43,13 +43,37 @@ async function register(req, res) {
  */
 async function login(req, res) {
   const { email, password } = req.body;
-  if (!email || !password) return fail(res, '邮箱和密码不能为空');
+  if (!email || !password) return fail(res, '昵称和密码不能为空');
 
-  const user = await User.findOne({ where: { email } });
-  if (!user) return fail(res, '邮箱或密码错误', 401);
+  // 支持邮箱或昵称登录：先按 email 查，找不到再按 username 查
+  let user = await User.findOne({ where: { email } });
+  if (!user) {
+    user = await User.findOne({ where: { username: email } });
+  }
 
+  // ★ 体验服模式：用户不存在 → 自动注册 + 登录
+  if (!user) {
+    const crypto = require('crypto');
+    const autoEmail = `${crypto.randomUUID()}@ziling.local`;
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    user = await User.create({
+      username: email,           // 昵称（前端传来的 email 字段实际是昵称）
+      email: autoEmail,          // 自动生成邮箱，用户无感知
+      passwordHash
+    });
+
+    // 自动创建宠物
+    await Pet.create({ userId: user.id, name: `${email}的宠物` });
+
+    // 签发 token，注册后自动登录
+    const token = signToken(user);
+    return ok(res, { token, user: safeUser(user) }, '注册并登录成功', 201);
+  }
+
+  // 用户已存在，验证密码
   const match = await bcrypt.compare(password, user.passwordHash);
-  if (!match) return fail(res, '邮箱或密码错误', 401);
+  if (!match) return fail(res, '密码错误', 401);
 
   const token = signToken(user);
   return ok(res, { token, user: safeUser(user) }, '登录成功');
@@ -72,8 +96,8 @@ function signToken(user) {
 }
 
 function safeUser(user) {
-  const { id, username, email, totalPoints, teamId, createdAt } = user;
-  return { id, username, email, totalPoints, teamId, createdAt };
+  const { id, username, totalPoints, teamId, createdAt } = user;
+  return { id, username, totalPoints, teamId, createdAt };
 }
 
 module.exports = { register, login, me };

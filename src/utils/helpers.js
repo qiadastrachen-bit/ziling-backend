@@ -4,7 +4,7 @@
  * 统一响应格式工具
  */
 const ok = (res, data, message = 'success', status = 200) =>
-  res.status(status).json({ code: 0, message, data });
+  res.status(status).json({ code: 200, message, data });
 
 const fail = (res, message = '操作失败', status = 400, code) =>
   res.status(status).json({ code: code || status, message, data: null });

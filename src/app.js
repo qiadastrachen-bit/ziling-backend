@@ -50,8 +50,8 @@ async function bootstrap() {
   try {
     await sequelize.authenticate();
     console.log('[DB] SQLite 连接成功');
-    // sync({ alter: true }) 会自动同步模型变更，生产用 migrations
-    await sequelize.sync({ alter: true });
+    // 体验服：普通 sync()，模型变更时手动重建数据库即可
+    await sequelize.sync();
     console.log('[DB] 表结构同步完成');
 
     app.listen(PORT, () => {
